@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Spring payroll to Go | SemWeave</title>
+    <meta
+      name="description"
+      content="Compare five database operations on Spring Boot and Go, including what clients see after a failed write and a restart."
+    />
+    <link rel="icon" type="image/png" href="mark.png" />
+    <link rel="stylesheet" href="site.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="index.html"
+          ><img src="mark.png" alt="" width="34" height="34" />SemWeave</a
+        >
+        <button
+          id="menu"
+          aria-expanded="false"
+          aria-controls="navigation"
+          hidden
+        >
+          Menu
+        </button>
+        <nav id="navigation" aria-label="Main">
+          <a href="index.html">Overview</a>
+          <a href="getting-started.html">Get started</a>
+          <a href="how-it-works.html">How it works</a>
+          <a href="spring-to-go.html">Spring Boot to Go</a>
+          <a
+            class="repo"
+            href="https://github.com/ianp94/SemWeave"
+            title="Repository access required"
+            >GitHub (private)</a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <div class="wrap guide">
+        <div class="intro">
+          <h1>Port Spring payroll to Go</h1>
+          <p class="lead">
+            Compare five database operations on Spring Boot and Go, including
+            what clients see after a failed write and a restart.
+          </p>
+        </div>
+        <nav class="toc" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#reference">The application</a>
+          <a href="#run">Run the Go port</a>
+          <a href="#extract">Index and extract</a>
+          <a href="#rollback">Test rollback and restart</a>
+          <a href="#scope">Migration limits</a>
+        </nav>
+        <article>
+          <section id="reference">
+            <h2>The application</h2>
+            <p>
+              Spring's
+              <a
+                href="https://github.com/spring-guides/tut-rest/tree/a8f1453f62c54e99c7b2dc51ff935d67bb8489c9/nonrest"
+                >payroll example</a
+              >
+              uses Spring Boot 3.5.16 and Spring Data JPA. The comparison runs
+              it with a file-backed H2 database and schema updates enabled. The
+              Go port uses its own SQLite file.
+            </p>
+            <p>
+              <strong
+                >82 HTTP observations matched on each server across two
+                restarts.</strong
+              >
+              A failed insert consumed an ID. A rejected update restored both
+              rows touched by the transaction. Every restart added two new seed
+              records.
+            </p>
+          </section>
+          <section id="run">
+            <h2>Run the Go port</h2>
+            <p>
+              Begin in the SemWeave checkout after
+              <a href="getting-started.html#build">building the CLI</a>. Use Go
+              1.18+, CGO and a C compiler. This first build uses a captured
+              contract and downloads the pinned SQLite driver.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>SW_ROOT="$PWD"
+sw="$SW_ROOT/target/debug/semweave"
+mkdir -p .build/payroll-go
+cp examples/payroll/go.mod examples/payroll/go.sum .build/payroll-go/
+"$sw" ir emit-http examples/payroll/payroll.json --target go &gt; .build/payroll-go/main.go
+(cd .build/payroll-go &amp;&amp; CGO_ENABLED=1 go build -mod=readonly -o server .)
+.build/payroll-go/server -database .build/payroll-go/records.sqlite -listen 127.0.0.1:8080</code></pre>
+            </div>
+            <p>From a second terminal, try a new database.</p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>curl -s http://127.0.0.1:8080/employees
+curl -s -H 'Content-Type: application/json' -d '{"name":"Ada","role":"QA"}' \
+  http://127.0.0.1:8080/employees
+curl -s http://127.0.0.1:8080/employees/3</code></pre>
+            </div>
+            <p>
+              Ada receives ID 3. Stop the server with Ctrl+C, start it again
+              with the same database file and list the employees. Ada is still
+              present. The new startup records have IDs 52 and 53.
+            </p>
+          </section>
+          <section id="extract">
+            <h2>Index and extract</h2>
+            <p>
+              Install the <a href="getting-started.html#tools">Java indexer</a>,
+              JDK 17, Maven, Git and jq. Continue from the SemWeave checkout in
+              the shell used for the Go build. Clone once, inspect both Maven
+              files and check the plan.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre
+                tabindex="0"
+              ><code>git clone https://github.com/spring-guides/tut-rest.git .build/tut-rest
+cd .build/tut-rest
+git checkout --detach a8f1453f62c54e99c7b2dc51ff935d67bb8489c9
+mkdir -p .build
+"$sw" plan java --source nonrest --tools "$SW_ROOT" --config pom.xml &gt; .build/payroll-plan.json
+cat .build/payroll-plan.json
+"$sw" doctor --plan .build/payroll-plan.json</code></pre>
+            </div>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre
+                tabindex="0"
+              ><code>"$sw" index --plan .build/payroll-plan.json --database .build/payroll.db \
+  --workspace payroll --snapshot first &gt; .build/payroll-report.json
+artifact=$(jq -er '.artifacts[0]' .build/payroll-report.json)
+controller='scip-java maven maven/org.springframework.guides/nonrest 0.0.1-SNAPSHOT payroll/EmployeeController#'
+"$sw" ir extract-http --symbol "$controller" --artifact "$artifact" \
+  --manifest "${artifact%.scip}.manifest.json" &gt; .build/payroll.json
+jq '{routes, id_pool_size, insert_on_each_start}' .build/payroll.json
+"$sw" ir emit-http .build/payroll.json --target go &gt; "$SW_ROOT/.build/payroll-go/main.go"
+(cd "$SW_ROOT/.build/payroll-go" &amp;&amp; CGO_ENABLED=1 go build -mod=readonly -o server .)</code></pre>
+            </div>
+            <p>
+              SemWeave extracts the route paths, repository operations, text
+              fields, startup inserts and missing-record message. The adapter
+              supplies the framework defaults for a 50-ID allocation pool and a
+              255 UTF-16 unit string limit. The
+              <code>semweave-records/0.1</code> artifact carries source
+              references and the manifest digest.
+            </p>
+          </section>
+          <section id="rollback">
+            <h2>Test rollback and restart</h2>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>cd "$SW_ROOT"
+cargo test --locked -p semweave-cli --test payroll_port -- --include-ignored --nocapture</code></pre>
+            </div>
+            <p>
+              The test builds a fresh copy of the pinned application, generates
+              Go, then runs both on loopback. It checks listing, saving,
+              fetching, updating and deleting. A PUT to a missing ID can create
+              a row under a new ID.
+            </p>
+            <p>
+              The original has no built-in two-row failure. Test-only triggers
+              change a second row after an update and raise an error. Both
+              services return HTTP 500. The test checks the complete collection
+              immediately and after reopening each database.
+            </p>
+            <p>
+              Fifty inserts cross an ID pool boundary. After the second restart,
+              the next seed IDs are 152 and 153. A separate source edit changes
+              the route and a seed. Re-indexing carries the changes into Go.
+              Removing a setter blocks extraction.
+            </p>
+          </section>
+          <section id="scope">
+            <h2>Migration limits</h2>
+            <p>
+              This adapter checks the pinned seven-file source shape, Maven
+              configuration and exact indexed symbols. Changes outside the
+              route, seed and error-message literals can require a new adapter
+              revision. The tests use sequential requests, graceful restarts and
+              fresh databases. Concurrent writes, crash recovery, production
+              data transfer and general JPA transaction propagation remain open.
+            </p>
+            <p>
+              For an example with process-local state, see
+              <a href="spring-to-go.html">the greeting service</a>.
+            </p>
+          </section>
+        </article>
+      </div>
+    </main>
+    <footer>
+      <div class="wrap">
+        <span>SemWeave &middot; Developer preview</span>
+        <a href="https://github.com/ianp94/semweave-docs"
+          >Site source on GitHub</a
+        >
+      </div>
+    </footer>
+  </body>
+</html>

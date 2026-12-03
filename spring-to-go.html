@@ -47,7 +47,8 @@
           <h1>Port a Spring Boot endpoint to Go</h1>
           <p class="lead">
             Extract a real REST controller, compile its Go replacement and
-            compare both services over HTTP.
+            compare both services over HTTP. For durable state, see the
+            <a href="payroll.html">payroll database port</a>.
           </p>
         </div>
         <nav class="toc" aria-label="On this page">
@@ -200,8 +201,9 @@ cargo test --locked -p semweave-cli --test spring_port -- --include-ignored --no
             <p>
               The comparison leaves malformed requests, content negotiation,
               exact response bytes, transport headers and counter wraparound
-              unverified. The next migration milestone is a multi-endpoint
-              application with durable writes, rollback and restart tests.
+              unverified. The
+              <a href="payroll.html">payroll comparison</a> covers durable
+              writes, rollback and restart.
             </p>
           </section>
         </article>
