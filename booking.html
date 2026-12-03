@@ -167,6 +167,13 @@ cargo test --locked -p semweave-cli --test booking_port -- --include-ignored --n
           <section id="scope">
             <h2>What is reusable</h2>
             <p>
+              Booking and the warehouse fixture now share a Go generator.
+              <a href="ordered-writes.html"
+                >Inspect the ordered writes and field assignments</a
+              >
+              and try a failure on the third insert.
+            </p>
+            <p>
               The <a href="payroll.html">payroll port</a> and booking share a
               Spring Data matcher. It follows indexed field and type identities
               to the repositories. Changing a repository name, injected field,

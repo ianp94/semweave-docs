@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Ordered writes in Go | SemWeave</title>
+    <meta
+      name="description"
+      content="Inspect the executable rules for a flight booking, then use the same generator for a warehouse transaction that writes three tables."
+    />
+    <link rel="icon" type="image/png" href="mark.png" />
+    <link rel="stylesheet" href="site.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="index.html"
+          ><img src="mark.png" alt="" width="34" height="34" />SemWeave</a
+        >
+        <button
+          id="menu"
+          aria-expanded="false"
+          aria-controls="navigation"
+          hidden
+        >
+          Menu
+        </button>
+        <nav id="navigation" aria-label="Main">
+          <a href="index.html">Overview</a>
+          <a href="getting-started.html">Get started</a>
+          <a href="how-it-works.html">How it works</a>
+          <a href="spring-to-go.html">Spring Boot to Go</a>
+          <a
+            class="repo"
+            href="https://github.com/ianp94/SemWeave"
+            title="Repository access required"
+            >GitHub (private)</a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <div class="wrap guide">
+        <div class="intro">
+          <h1>One Go generator, two transaction schemas</h1>
+          <p class="lead">
+            Inspect the executable rules for a flight booking, then use the same
+            generator for a warehouse transaction that writes three tables.
+          </p>
+        </div>
+        <nav class="toc" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#meaning">Where the behavior lives</a>
+          <a href="#run">Inspect booking and run warehouse</a>
+          <a href="#fail">Fail the third insert</a>
+          <a href="#compare">Check the result against Spring</a>
+          <a href="#own">Try a schema of your own</a>
+        </nav>
+        <article>
+          <section id="meaning">
+            <h2>Where the behavior lives</h2>
+            <p>
+              A booking needs a passenger and a linked payment. A warehouse
+              receipt needs a delivery, an allocation and a ledger entry.
+              Neither workflow can commit a partial result.
+            </p>
+            <p>
+              SemWeave describes both with <code>semweave-writes/0.1</code>. The
+              <code>prepare</code> list orders validation and ID reservation.
+              The <code>atomic</code> list orders the inserts. Each column says
+              where its value comes from. The response uses those same assigned
+              values after commit.
+            </p>
+            <div class="example">
+              <div class="label">JSON</div>
+              <pre
+                tabindex="0"
+              ><code>{"name":"delta","kind":"i64","from":{"column":"allocations.quantity"}}</code></pre>
+            </div>
+            <p>
+              This rule copies the signed integer assigned to the allocation
+              into the ledger. Pointing it at a later row or a text column
+              blocks generation. The compiler never converts the quantity to a
+              floating-point number.
+            </p>
+          </section>
+          <section id="run">
+            <h2>Inspect booking and run warehouse</h2>
+            <p>
+              <a href="getting-started.html">Build the Linux CLI</a> from the
+              private SemWeave repository. Run these commands in Bash from the
+              checkout. Use jq, Go 1.18+ with CGO and a C compiler. The first
+              build may download the pinned SQLite driver.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>sw=target/debug/semweave
+mkdir -p .build/warehouse-go
+"$sw" ir lower-http examples/booking/booking.json &gt; .build/booking-writes.json
+jq '.atomic[1]' .build/booking-writes.json
+"$sw" ir emit-http .build/booking-writes.json --target go &gt; .build/booking.go
+"$sw" ir emit-http examples/warehouse/writes.json --target go &gt; .build/warehouse-go/main.go
+cp examples/booking/go.{mod,sum} .build/warehouse-go/
+(cd .build/warehouse-go &amp;&amp; CGO_ENABLED=1 go build -mod=readonly -o server .)
+.build/warehouse-go/server -listen 127.0.0.1:8080 -database .build/warehouse-go/state.db</code></pre>
+            </div>
+            <p>
+              In the printed booking program, look for the payment amount and
+              passenger ID. Both come from the passenger row. The warehouse
+              program uses the same compiler and runtime with different inputs,
+              tables, constraints and response fields.
+            </p>
+          </section>
+          <section id="fail">
+            <h2>Fail the third insert</h2>
+            <p>
+              Use a fresh database and a second terminal. The first note exceeds
+              the maximum length by one character.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>for n in 33 32; do
+  jq -nc --argjson n "$n" '{
+    shipment:{sku:"coffee",units:12,label:"A",note:("x" * $n)}
+  }' | curl -si -H 'Content-Type: application/json' --data-binary @- \
+    http://127.0.0.1:8080/receive
+done</code></pre>
+            </div>
+            <p>Expect HTTP 500 with this line in the server log.</p>
+            <div class="example">
+              <div class="label">Server log</div>
+              <pre
+                tabindex="0"
+              ><code>inserted=2 table=ledger sqlite=275 rollback</code></pre>
+            </div>
+            <p>
+              The database accepted two inserts and rolled them both back when
+              the ledger insert failed. The corrected retry returns HTTP 200
+              with receipt 2. ID 1 stayed spent. Stop with Ctrl+C and restart on
+              the same file to preserve the receipt.
+            </p>
+          </section>
+          <section id="compare">
+            <h2>Check the result against Spring</h2>
+            <p>
+              Install JDK 17, Maven and curl. Build Go above to cache the
+              driver. Warehouse runs independently. Before running the booking
+              test, set up the
+              <a href="booking.html#compare"
+                >pinned upstream checkout and Java indexer</a
+              >.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre
+                tabindex="0"
+              ><code>mvn -B -ntp dependency:get -Dartifact=com.h2database:h2:2.3.232 -Dtransitive=false
+cargo test --locked -p semweave-cli --test warehouse_port -- --include-ignored --nocapture
+cargo test --locked -p semweave-cli --test booking_port -- --include-ignored --nocapture</code></pre>
+            </div>
+            <p>
+              The tests read every table through separate connections after each
+              failure, retry and graceful restart. Each test also adds a
+              temporary unique index, hits a real database error, drops the
+              index and resends an identical request.
+            </p>
+            <ul>
+              <li>
+                <strong>Booking</strong> retained passenger IDs 3 and 5 with
+                their original payments. An earlier credit rejection had
+                consumed the first ID.
+              </li>
+              <li>
+                <strong>Warehouse</strong> retained receipts 2 and 4 with both
+                allocations and ledger entries. The next ID was 5. All three
+                tables preserved the exact integer 9,007,199,254,740,993.
+              </li>
+            </ul>
+            <p>
+              A separate test edits only the warehouse program. Moving the
+              ledger earlier changes which insert fails. Copying the delivery ID
+              in place of the quantity changes the stored value and response.
+            </p>
+          </section>
+          <section id="own">
+            <h2>Try a schema of your own</h2>
+            <p>
+              Copy <code>examples/warehouse/writes.json</code>, keep the
+              authored origin, change the inputs, inserts and response, and emit
+              Go again. Use a fresh database file for a changed schema. The
+              server creates missing tables and leaves existing definitions
+              alone.
+            </p>
+            <p>
+              Booking starts from indexed Spring Data code. Warehouse uses
+              hand-authored IR and an independent Spring JDBC reference. The
+              shared compiler supports a single POST, one ID reservation and
+              single-row inserts into distinct tables. Automatic extraction of
+              new Java workflows remains open.
+            </p>
+            <p>
+              The comparisons use Spring with H2 and Go with SQLite. Concurrent
+              requests, crash recovery and retries with an unknown commit
+              outcome need separate evidence.
+            </p>
+          </section>
+        </article>
+      </div>
+    </main>
+    <footer>
+      <div class="wrap">
+        <span>SemWeave &middot; Developer preview</span>
+        <a href="https://github.com/ianp94/semweave-docs"
+          >Site source on GitHub</a
+        >
+      </div>
+    </footer>
+  </body>
+</html>
