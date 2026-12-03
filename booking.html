@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Atomic bookings in Go | SemWeave</title>
+    <meta
+      name="description"
+      content="A successful booking needs two rows. See how SemWeave preserves the transaction when the first insert succeeds and the second one fails."
+    />
+    <link rel="icon" type="image/png" href="mark.png" />
+    <link rel="stylesheet" href="site.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="index.html"
+          ><img src="mark.png" alt="" width="34" height="34" />SemWeave</a
+        >
+        <button
+          id="menu"
+          aria-expanded="false"
+          aria-controls="navigation"
+          hidden
+        >
+          Menu
+        </button>
+        <nav id="navigation" aria-label="Main">
+          <a href="index.html">Overview</a>
+          <a href="getting-started.html">Get started</a>
+          <a href="how-it-works.html">How it works</a>
+          <a href="spring-to-go.html">Spring Boot to Go</a>
+          <a
+            class="repo"
+            href="https://github.com/ianp94/SemWeave"
+            title="Repository access required"
+            >GitHub (private)</a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <div class="wrap guide">
+        <div class="intro">
+          <h1>Retry a booking after a database failure</h1>
+          <p class="lead">
+            A successful booking needs two rows. See how SemWeave preserves the
+            transaction when the first insert succeeds and the second one fails.
+          </p>
+        </div>
+        <nav class="toc" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#behavior">What has to survive the port</a>
+          <a href="#run">Run the generated Go service</a>
+          <a href="#compare">Compare both implementations</a>
+          <a href="#scope">What is reusable</a>
+        </nav>
+        <article>
+          <section id="behavior">
+            <h2>What has to survive the port</h2>
+            <p>
+              The
+              <a
+                href="https://github.com/aniket-sah/transaction-in-spring/blob/c20e15e884b820caf88bbf311cbe861a35ee27a2/src/main/java/com/javatechie/tx/service/FlightBookingService.java"
+                >Spring Boot flight service</a
+              >
+              saves a passenger, checks the fare against an account limit, then
+              saves a payment. The payment must use the new passenger ID and
+              fare. Both saves belong to one <code>@Transactional</code> method.
+            </p>
+            <p>
+              Hibernate can allocate the ID before it sends either insert to the
+              database. If a payment insert fails, both rows must disappear. The
+              reserved ID stays spent. Go preserves that distinction by
+              reserving the ID separately and committing both inserts in one
+              SQLite transaction.
+            </p>
+          </section>
+          <section id="run">
+            <h2>Run the generated Go service</h2>
+            <p>
+              <a href="getting-started.html">Build the Linux CLI</a> from the
+              private SemWeave repository. Use Bash, Go 1.18+ with CGO and a C
+              compiler. Run these commands from the checkout. The first build
+              can download the pinned SQLite driver.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>mkdir -p .build/booking-go
+cp examples/booking/go.{mod,sum} .build/booking-go/
+target/debug/semweave ir emit-http examples/booking/booking.json --target go &gt; .build/booking-go/main.go
+(cd .build/booking-go &amp;&amp; CGO_ENABLED=1 go build -mod=readonly -o server .)
+.build/booking-go/server -listen 127.0.0.1:8080 -database .build/booking-go/state.db</code></pre>
+            </div>
+            <p>
+              In another terminal, send a card type one character too long. Then
+              retry with 255 characters. This example uses jq and curl.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>for n in 256 255; do
+  jq -nc --argjson n "$n" '{
+    passengerInfo:{name:"Ada",fare:12000},
+    paymentInfo:{accountNo:"acc1",cardType:("x" * $n)}
+  }' | curl -sS -i -H 'Content-Type: application/json' --data-binary @- \
+    http://127.0.0.1:8080/bookFlightTicket
+done</code></pre>
+            </div>
+            <p>
+              On an empty database you'll get HTTP 500, then HTTP 200 and
+              passenger ID 2. The Go log reports one affected passenger row,
+              SQLite error 275 and rollback. Stop with Ctrl+C.
+            </p>
+          </section>
+          <section id="compare">
+            <h2>Compare both implementations</h2>
+            <p>
+              Install the pinned Java indexer, JDK 17, Maven, Git and curl. Run
+              the Go build above to cache the driver. Clone once and review the
+              upstream build before running the test.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre
+                tabindex="0"
+              ><code>git clone https://github.com/aniket-sah/transaction-in-spring.git .build/flight
+mvn -B -ntp dependency:get -Dartifact=com.h2database:h2:2.3.232 -Dtransitive=false
+cargo test --locked -p semweave-cli --test booking_port -- --include-ignored --nocapture</code></pre>
+            </div>
+            <p>
+              The test archives a pinned revision, builds the original Java and
+              expands Lombok-generated methods separately for indexing. Spring
+              runs against local H2 in place of the upstream MySQL
+              configuration. The test generates Go from the fresh index and
+              starts both services with empty database files.
+            </p>
+            <ol>
+              <li>
+                A fare over the credit limit fails before SQL flush. Neither
+                database contains a booking.
+              </li>
+              <li>
+                A 256-character payment field fails after one passenger insert.
+                Both tables remain empty. Correcting the field commits passenger
+                3 and one linked payment.
+              </li>
+              <li>
+                A temporary unique index blocks a second payment on the same
+                account. The first booking stays intact. Dropping the index and
+                resending the identical request commits passenger 5 and one
+                linked payment.
+              </li>
+              <li>
+                After restart, both bookings retain their values and payment
+                IDs.
+              </li>
+            </ol>
+            <p>
+              H2's trace and SQLite's affected-row count and error identify
+              where the write failed. Independent connections read both tables
+              after each attempt. Random references are checked for format.
+              Payment UUIDs must also be unique and stable within each database.
+            </p>
+          </section>
+          <section id="scope">
+            <h2>What is reusable</h2>
+            <p>
+              The <a href="payroll.html">payroll port</a> and booking share a
+              Spring Data matcher. It follows indexed field and type identities
+              to the repositories. Changing a repository name, injected field,
+              route, credit limit and success message worked after re-indexing.
+              Removing the transaction or the passenger ID assignment blocked
+              extraction.
+            </p>
+            <p>
+              The booking contract covers new records and a specific workflow. A
+              different business process still needs a supported contract. These
+              tests cover sequential requests and graceful restarts. MySQL,
+              concurrency and crash recovery remain unverified. Resending a
+              successful booking can create a duplicate.
+            </p>
+          </section>
+        </article>
+      </div>
+    </main>
+    <footer>
+      <div class="wrap">
+        <span>SemWeave &middot; Developer preview</span>
+        <a href="https://github.com/ianp94/semweave-docs"
+          >Site source on GitHub</a
+        >
+      </div>
+    </footer>
+  </body>
+</html>
