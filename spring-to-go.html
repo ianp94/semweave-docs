@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Spring Boot to Go | SemWeave</title>
+    <meta
+      name="description"
+      content="Extract a real REST controller, compile its Go replacement and compare both services over HTTP."
+    />
+    <link rel="icon" type="image/png" href="mark.png" />
+    <link rel="stylesheet" href="site.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="index.html"
+          ><img src="mark.png" alt="" width="34" height="34" />SemWeave</a
+        >
+        <button
+          id="menu"
+          aria-expanded="false"
+          aria-controls="navigation"
+          hidden
+        >
+          Menu
+        </button>
+        <nav id="navigation" aria-label="Main">
+          <a href="index.html">Overview</a>
+          <a href="getting-started.html">Get started</a>
+          <a href="how-it-works.html">How it works</a>
+          <a href="spring-to-go.html" aria-current="page">Spring Boot to Go</a>
+          <a
+            class="repo"
+            href="https://github.com/ianp94/SemWeave"
+            title="Repository access required"
+            >GitHub (private)</a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <div class="wrap guide">
+        <div class="intro">
+          <h1>Port a Spring Boot endpoint to Go</h1>
+          <p class="lead">
+            Extract a real REST controller, compile its Go replacement and
+            compare both services over HTTP.
+          </p>
+        </div>
+        <nav class="toc" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#reference">The application</a>
+          <a href="#build">Index the original</a>
+          <a href="#generate">Generate the server</a>
+          <a href="#compare">Run the comparison</a>
+          <a href="#limits">What remains open</a>
+        </nav>
+        <article>
+          <section id="reference">
+            <h2>The application</h2>
+            <p>
+              Spring's
+              <a
+                href="https://github.com/spring-guides/gs-rest-service/tree/331517b6d0d187f470523a4386d3ad915cdd5408/complete"
+                >completed REST service</a
+              >
+              is an Apache 2.0 example built with Spring Boot 4.0.10. Its one
+              business endpoint, <code>/greeting</code>, returns a shared
+              sequence number and a personalized message.
+            </p>
+            <p>
+              The interesting question is which requests consume an ID. An
+              accurate port must also preserve default values, repeated query
+              parameters and state under concurrent requests.
+            </p>
+          </section>
+          <section id="build">
+            <h2>Index the original</h2>
+            <p>
+              Start in your SemWeave checkout after
+              <a href="getting-started.html#build">building the CLI</a> and
+              <a href="getting-started.html#tools"
+                >installing the Java indexer</a
+              >. Use JDK 17, Maven, Go 1.18+, curl, Git and jq.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>SW_ROOT="$PWD"
+sw="$SW_ROOT/target/debug/semweave"
+mkdir -p .build
+git clone https://github.com/spring-guides/gs-rest-service.git .build/gs-rest-service
+cd .build/gs-rest-service
+git checkout --detach 331517b6d0d187f470523a4386d3ad915cdd5408
+mkdir -p .build
+"$sw" plan java --tools "$SW_ROOT" --source complete &gt; .build/plan.json
+cat .build/plan.json
+"$sw" doctor --plan .build/plan.json</code></pre>
+            </div>
+            <p>
+              Inspect the build and plan. This selects the completed Java
+              application and explicitly uses Maven. The initial build can
+              download dependencies.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>mvn -B -ntp -f complete/pom.xml package
+"$sw" index --plan .build/plan.json --database .build/service.db \
+  --workspace greeting --snapshot first &gt; .build/index.json
+jq '{symbols, relationships, diagnostics}' .build/index.json</code></pre>
+            </div>
+            <p>
+              The two upstream tests check default and customized greetings. On
+              the tested setup the index contained 27 symbols. Look for a
+              <code>provisional_declaration</code> diagnostic. The pinned
+              indexer places the method's definition inside the route literal.
+              SemWeave preserves the warning and uses the resolved controller
+              class as the extraction boundary.
+            </p>
+          </section>
+          <section id="generate">
+            <h2>Generate the server</h2>
+            <p>
+              The adapter checks the single handler, annotation types, record
+              constructor, fields, parameter and calls. Its contract records
+              where the route, default, JSON keys, message template and counter
+              behavior came from.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre
+                tabindex="0"
+              ><code>artifact=$(jq -er '.artifacts[0]' .build/index.json)
+controller='scip-java maven maven/com.example/rest-service-complete 0.0.1-SNAPSHOT com/example/restservice/GreetingController#'
+"$sw" ir extract-http --symbol "$controller" --artifact "$artifact" \
+  --manifest "${artifact%.scip}.manifest.json" &gt; .build/greeting.http.json
+jq .get .build/greeting.http.json
+"$sw" ir emit-http .build/greeting.http.json --target go &gt; .build/main.go
+go build -o .build/server .build/main.go
+.build/server -listen 127.0.0.1:8080</code></pre>
+            </div>
+            <p>
+              In a second terminal, send these requests to the newly started
+              process.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre
+                tabindex="0"
+              ><code>curl -s 'http://127.0.0.1:8080/greeting?name=Ann&amp;name=Ben'
+curl -sI 'http://127.0.0.1:8080/greeting'
+curl -s 'http://127.0.0.1:8080/greeting?name='</code></pre>
+            </div>
+            <p>
+              The first response says <code>Hello, Ann,Ben!</code> and has ID 1.
+              HEAD consumes ID 2. The last response says
+              <code>Hello, World!</code> and has ID 3. Stop the server with
+              Ctrl+C.
+            </p>
+          </section>
+          <section id="compare">
+            <h2>Run the comparison</h2>
+            <p>
+              The Rust test builds a temporary copy of the pinned revision and
+              starts both services on loopback. It also edits that copy,
+              re-indexes it and regenerates the port.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>cd "$SW_ROOT"
+cargo test --locked -p semweave-cli --test spring_port -- --include-ignored --nocapture</code></pre>
+            </div>
+            <p>
+              <strong>36 observations matched per server.</strong> The
+              comparison covered 13 GET inputs, six route or method checks, 16
+              concurrent calls and one call after restart. It checked HTTP
+              status, content type, Allow and parsed JSON. It checked that
+              errors included a timestamp, excluding its clock value. Concurrent
+              IDs were compared as a sorted sequence.
+            </p>
+            <p>
+              Changing the route, default and template invalidated the old
+              index. Re-indexing produced the new behavior. Changing
+              <code>incrementAndGet</code> to
+              <code>getAndIncrement</code> stopped extraction because the client
+              would receive a different ID.
+            </p>
+          </section>
+          <section id="limits">
+            <h2>What remains open</h2>
+            <p>
+              This pattern assumes a singleton controller, default Spring
+              configuration and parameter-name metadata. It uses exact
+              spring-web 7.0.11 and JDK 17 bindings. Additional routes,
+              authentication, filters, custom serialization and persistence need
+              separate analysis.
+            </p>
+            <p>
+              The comparison leaves malformed requests, content negotiation,
+              exact response bytes, transport headers and counter wraparound
+              unverified. The next migration milestone is a multi-endpoint
+              application with durable writes, rollback and restart tests.
+            </p>
+          </section>
+        </article>
+      </div>
+    </main>
+    <footer>
+      <div class="wrap">
+        <span>SemWeave &middot; Developer preview</span>
+        <a href="https://github.com/ianp94/semweave-docs"
+          >Site source on GitHub</a
+        >
+      </div>
+    </footer>
+  </body>
+</html>

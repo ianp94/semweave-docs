@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>How it works | SemWeave</title>
+    <meta
+      name="description"
+      content="Use the graph to understand what a change can affect. Use an executable contract and independent tests to check whether a replacement keeps the behavior you rely on."
+    />
+    <link rel="icon" type="image/png" href="mark.png" />
+    <link rel="stylesheet" href="site.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="index.html"
+          ><img src="mark.png" alt="" width="34" height="34" />SemWeave</a
+        >
+        <button
+          id="menu"
+          aria-expanded="false"
+          aria-controls="navigation"
+          hidden
+        >
+          Menu
+        </button>
+        <nav id="navigation" aria-label="Main">
+          <a href="index.html">Overview</a>
+          <a href="getting-started.html">Get started</a>
+          <a href="how-it-works.html" aria-current="page">How it works</a>
+          <a href="spring-to-go.html">Spring Boot to Go</a>
+          <a
+            class="repo"
+            href="https://github.com/ianp94/SemWeave"
+            title="Repository access required"
+            >GitHub (private)</a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <div class="wrap guide">
+        <div class="intro">
+          <h1>How SemWeave works</h1>
+          <p class="lead">
+            Use the graph to understand what a change can affect. Use an
+            executable contract and independent tests to check whether a
+            replacement keeps the behavior you rely on.
+          </p>
+        </div>
+        <nav class="toc" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#index">From source to a graph</a>
+          <a href="#review">Where intent lives</a>
+          <a href="#contract">From evidence to Go</a>
+          <a href="#numbers">An overflow example</a>
+          <a href="#scope">Supported patterns</a>
+        </nav>
+        <article>
+          <section id="index">
+            <h2>From source to a graph</h2>
+            <p>
+              Tree-sitter identifies syntax such as a method declaration or a
+              field read. A native language indexer produces SCIP records that
+              identify the declarations references point to. SemWeave checks the
+              source and index digests, combines the evidence and stores a
+              versioned snapshot in a local SQLite database called the sidecar.
+            </p>
+            <p>
+              For a proposed change, inspect callers, dependencies and
+              applicable constraints. Coverage tells you where the evidence runs
+              out. An unresolved call, for example, can hide downstream
+              dependencies.
+            </p>
+          </section>
+          <section id="review">
+            <h2>Where intent lives</h2>
+            <p>
+              Source comments and <code>.sem</code> files describe capabilities,
+              intent and invariants. For example, a checkout might require that
+              a failed order leave stock unchanged. You can review proposed
+              edits in the workbench before writing them to source. Re-indexing
+              checks whether the published claims map back to the intended
+              symbols.
+            </p>
+            <p>
+              A generated contract has its own evidence and version. It grants
+              no human approval to an annotation.
+            </p>
+          </section>
+          <section id="contract">
+            <h2>From evidence to Go</h2>
+            <p>
+              An intermediate representation (IR) describes how supported code
+              behaves. The extractor checks exact symbol identities and source
+              syntax, then writes a portable JSON artifact. The Go emitter
+              validates the artifact and generates a package or server. Built
+              programs run independently of SemWeave.
+            </p>
+            <p>
+              Keep the artifact, source revision and index manifest together.
+              Compile the replacement, then run the same inputs against it and
+              the original. Compare errors, outputs and state. A finite
+              comparison establishes coverage for the cases you ran.
+            </p>
+          </section>
+          <section id="numbers">
+            <h2>An overflow example</h2>
+            <p>
+              In the checkout fixture, <code>quote</code> checks quantity, price
+              and available stock before it multiplies. The same valid inputs
+              can produce different results in Python and Java.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>cd "$SW_ROOT"
+ir=tests/fixtures/behavior/quote/quote.ir.json
+"$sw" ir run "$ir" --profile python -- 4611686018427387904 2 2
+"$sw" ir run "$ir" --profile java -- 4611686018427387904 2 2</code></pre>
+            </div>
+            <p>
+              Python returns <strong>9,223,372,036,854,775,808</strong>. Java
+              reports overflow. Change stock from 2 to 1 and both reject the
+              quantity first. Choosing a numeric profile preserves the source
+              language's range and failure order in Go.
+            </p>
+            <p>
+              In 738 tests per profile, 709 results agreed across languages.
+              Java reported 17 multiplication overflows and 12 inputs outside
+              its numeric range. Each Go package matched its native reference.
+            </p>
+          </section>
+          <section id="scope">
+            <h2>Supported patterns</h2>
+            <ul>
+              <li>
+                <strong>Integer helpers.</strong> A typed Python function or
+                public static Java method takes two integers, or a plain data
+                record and one integer. Version
+                <code>semweave-ir/0.1</code> supports ordered guards and a
+                terminal product. Java uses checked
+                <code>Math.multiplyExact(long, int)</code>.
+              </li>
+              <li>
+                <strong>HTTP services.</strong> Version
+                <code>semweave-http/0.1</code> describes one GET mapping, a
+                query default, an atomic counter and a formatted JSON message.
+                The Go runtime supplies tested request and response rules.
+              </li>
+            </ul>
+            <p>
+              Generation currently uses deterministic rules. Unsupported
+              operations, ambiguous bindings and stale source evidence block
+              extraction. Graph inspection supports a broader range of code.
+              General framework migration, model specialization and LLVM
+              lowering are future work.
+            </p>
+            <p>
+              <a href="getting-started.html">Index your project</a> or
+              <a href="spring-to-go.html">reproduce the Spring port</a>.
+            </p>
+          </section>
+        </article>
+      </div>
+    </main>
+    <footer>
+      <div class="wrap">
+        <span>SemWeave &middot; Developer preview</span>
+        <a href="https://github.com/ianp94/semweave-docs"
+          >Site source on GitHub</a
+        >
+      </div>
+    </footer>
+  </body>
+</html>

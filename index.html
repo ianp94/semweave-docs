@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>SemWeave | Behavior-preserving code migration</title>
+    <meta
+      name="description"
+      content="Inspect Python and Java dependencies, extract supported behavior, and generate Go you can test against the original."
+    />
+    <link rel="icon" type="image/png" href="mark.png" />
+    <link rel="stylesheet" href="site.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="index.html"
+          ><img src="mark.png" alt="" width="34" height="34" />SemWeave</a
+        >
+        <button
+          id="menu"
+          aria-expanded="false"
+          aria-controls="navigation"
+          hidden
+        >
+          Menu
+        </button>
+        <nav id="navigation" aria-label="Main">
+          <a href="index.html" aria-current="page">Overview</a>
+          <a href="getting-started.html">Get started</a>
+          <a href="how-it-works.html">How it works</a>
+          <a href="spring-to-go.html">Spring Boot to Go</a>
+          <a
+            class="repo"
+            href="https://github.com/ianp94/SemWeave"
+            title="Repository access required"
+            >GitHub (private)</a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <div class="hero">
+        <div class="wrap split">
+          <div>
+            <h1>Port code to Go.<br /><em>Test what changes.</em></h1>
+            <p class="lead">
+              SemWeave maps dependencies in Python and Java, extracts supported
+              behavior into a portable contract, and generates Go you can
+              compare with the original.
+            </p>
+            <div class="actions">
+              <a class="button primary" href="getting-started.html"
+                >Get started</a
+              >
+              <a class="button secondary" href="how-it-works.html"
+                >How it works</a
+              >
+            </div>
+            <p class="meta">Developer preview &middot; Linux and WSL2</p>
+          </div>
+          <section class="console" aria-label="Spring Boot to Go example">
+            <div class="console-title">
+              <span>Spring Boot to Go</span><code>/greeting</code>
+            </div>
+            <div
+              class="tabs"
+              role="tablist"
+              aria-label="Endpoint example"
+              hidden
+            >
+              <button
+                role="tab"
+                id="tab-trace"
+                aria-controls="trace"
+                aria-selected="true"
+              >
+                HTTP trace
+              </button>
+              <button
+                role="tab"
+                id="tab-contract"
+                aria-controls="contract"
+                aria-selected="false"
+                tabindex="-1"
+              >
+                Contract
+              </button>
+              <button
+                role="tab"
+                id="tab-handler"
+                aria-controls="handler"
+                aria-selected="false"
+                tabindex="-1"
+              >
+                Go handler
+              </button>
+            </div>
+            <div
+              id="trace"
+              role="tabpanel"
+              aria-labelledby="tab-trace"
+              tabindex="0"
+            >
+              <div class="requests">
+                <div>
+                  <b>GET</b> /greeting <small>200 OK</small>
+                  <code
+                    >{"id": <i>1</i>, "content": <u>"Hello, World!"</u>}</code
+                  >
+                </div>
+                <div>
+                  <b>HEAD</b> /greeting <small>200 OK</small>
+                  <code class="muted">No response body</code>
+                </div>
+                <div>
+                  <b>GET</b> /greeting?name=Ada <small>200 OK</small>
+                  <code>{"id": <i>3</i>, "content": <u>"Hello, Ada!"</u>}</code>
+                </div>
+              </div>
+              <p>Both servers consume ID 2 on the <code>HEAD</code> request.</p>
+            </div>
+            <div
+              id="contract"
+              role="tabpanel"
+              aria-labelledby="tab-contract"
+              hidden
+              tabindex="0"
+            >
+              <pre>{
+  "path": <u>"/greeting"</u>,
+  "query": <u>"name"</u>,
+  "default": <u>"World"</u>,
+  "increment_and_get": <u>"id"</u>,
+  "message_field": <u>"content"</u>,
+  "prefix": <u>"Hello, "</u>,
+  "suffix": <u>"!"</u>
+}</pre>
+              <p>Extracted GET contract from the indexed controller.</p>
+            </div>
+            <div
+              id="handler"
+              role="tabpanel"
+              aria-labelledby="tab-handler"
+              hidden
+              tabindex="0"
+            >
+              <pre tabindex="0">
+value := strings.Join(values, <u>","</u>)
+<b>if</b> value == <u>""</u> {
+    value = fallback
+}
+id := atomic.AddInt64(&amp;s.counter, <i>1</i>)
+w.Header().Set(<u>"Content-Type"</u>, <u>"application/json"</u>)
+json.NewEncoder(w).Encode(map[string]any{
+    sequenceKey: id,
+    messageKey: prefix + value + suffix,
+})</pre>
+              <p>Generated Go excerpt. The increment precedes serialization.</p>
+            </div>
+          </section>
+        </div>
+      </div>
+      <section class="wrap paths">
+        <h2>Try it on a project</h2>
+        <div class="columns">
+          <div>
+            <h3>
+              <a href="getting-started.html#index">Inspect your codebase</a>
+            </h3>
+            <p>
+              Index a Python package or a Maven module. Explore callers,
+              dependencies, and gaps in coverage in the local workbench.
+            </p>
+          </div>
+          <div>
+            <h3>
+              <a href="how-it-works.html#numbers">Compare numeric behavior</a>
+            </h3>
+            <p>
+              See how the same calculation returns a large integer in Python and
+              reports overflow in Java. Both Go versions passed 738 inputs.
+            </p>
+          </div>
+          <div>
+            <h3><a href="spring-to-go.html">Reproduce the Spring port</a></h3>
+            <p>
+              Build the original service and its Go replacement. Compare 36 HTTP
+              observations, including concurrent calls and a restart.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <span>SemWeave &middot; Developer preview</span>
+        <a href="https://github.com/ianp94/semweave-docs"
+          >Site source on GitHub</a
+        >
+      </div>
+    </footer>
+  </body>
+</html>

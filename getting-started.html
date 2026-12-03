@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Get started | SemWeave</title>
+    <meta
+      name="description"
+      content="Run a generated service, then index your own Python or Java project and inspect it in the local workbench."
+    />
+    <link rel="icon" type="image/png" href="mark.png" />
+    <link rel="stylesheet" href="site.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="index.html"
+          ><img src="mark.png" alt="" width="34" height="34" />SemWeave</a
+        >
+        <button
+          id="menu"
+          aria-expanded="false"
+          aria-controls="navigation"
+          hidden
+        >
+          Menu
+        </button>
+        <nav id="navigation" aria-label="Main">
+          <a href="index.html">Overview</a>
+          <a href="getting-started.html" aria-current="page">Get started</a>
+          <a href="how-it-works.html">How it works</a>
+          <a href="spring-to-go.html">Spring Boot to Go</a>
+          <a
+            class="repo"
+            href="https://github.com/ianp94/SemWeave"
+            title="Repository access required"
+            >GitHub (private)</a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <div class="wrap guide">
+        <div class="intro">
+          <h1>Get started with SemWeave</h1>
+          <p class="lead">
+            Run a generated service, then index your own Python or Java project
+            and inspect it in the local workbench.
+          </p>
+        </div>
+        <nav class="toc" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#build">Build the CLI</a>
+          <a href="#try">Run a Go service</a>
+          <a href="#tools">Install an indexer</a>
+          <a href="#index">Index your project</a>
+          <a href="#review">Inspect and review</a>
+          <a href="#extract">Generate a Go package</a>
+        </nav>
+        <article>
+          <section id="build">
+            <h2>Build the CLI</h2>
+            <p>
+              <strong>Repository access is required.</strong> These guides are
+              public. The CLI and practice projects are in the
+              <a href="https://github.com/ianp94/SemWeave"
+                >private SemWeave repository</a
+              >. Sign in with an account that can clone it. GitHub shows a 404
+              when an account lacks access.
+            </p>
+            <p>
+              Use Linux or WSL2 with a Linux-native checkout. Install Git, curl,
+              a C compiler, pkg-config and
+              <a href="https://rustup.rs/">rustup</a>. The checkout pins the
+              Rust toolchain. Use Go 1.18+ and jq for the examples.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre
+                tabindex="0"
+              ><code>git clone https://github.com/ianp94/SemWeave.git
+cd SemWeave
+cargo build --locked -p semweave-cli
+SW_ROOT="$PWD"
+sw="$SW_ROOT/target/debug/semweave"
+"$sw" --help</code></pre>
+            </div>
+            <p>
+              Keep this shell open. <code>$SW_ROOT</code> points to SemWeave and
+              <code>$sw</code> to the CLI. No GPU or AI account is required.
+            </p>
+          </section>
+          <section id="try">
+            <h2>Run a Go service</h2>
+            <p>
+              Start with the included contract from Spring's REST example. This
+              shortcut needs only the CLI and Go.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>mkdir -p .build/hello
+"$sw" ir emit-http examples/spring-rest/greeting.http.json --target go &gt; .build/hello/main.go
+go build -o .build/hello/server .build/hello/main.go
+.build/hello/server -listen 127.0.0.1:8080</code></pre>
+            </div>
+            <p>In a second terminal, run</p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>curl -s 'http://127.0.0.1:8080/greeting'
+curl -s 'http://127.0.0.1:8080/greeting?name=Ada'</code></pre>
+            </div>
+            <p>
+              Expect <code>Hello, World!</code> with ID 1, then
+              <code>Hello, Ada!</code> with ID 2. Stop the server with Ctrl+C.
+              The <a href="spring-to-go.html">Spring walkthrough</a> starts from
+              Java source and compares both running services.
+            </p>
+          </section>
+          <section id="tools">
+            <h2>Install an indexer</h2>
+            <p>
+              Run the setup for your language from <code>$SW_ROOT</code>. These
+              commands fetch pinned Linux x64 tools. Stop if a checksum fails.
+            </p>
+            <details>
+              <summary>Python package setup</summary>
+              <p>Install Python 3.10+ first. Node runs the Python indexer.</p>
+              <div class="example">
+                <div class="label">Bash</div>
+                <pre tabindex="0"><code>(
+set -e
+cd "$SW_ROOT"
+mkdir -p .build/tooling/node
+curl --fail --location \
+  https://nodejs.org/dist/v26.13.0/node-v26.13.0-linux-x64.tar.xz \
+  --output .build/tooling/node.tar.xz
+printf '%s  %s\n' \
+  d28a96af6c38596f6d9d97c0ee531c13d238d757742387d1928de822d959e997 \
+  .build/tooling/node.tar.xz | sha256sum --check -
+tar -xf .build/tooling/node.tar.xz --strip-components=1 -C .build/tooling/node
+export PATH="$PWD/.build/tooling/node/bin:$PATH"
+npm ci --prefix tools/indexers --ignore-scripts --no-audit --no-fund
+)</code></pre>
+              </div>
+            </details>
+            <details>
+              <summary>Java Maven setup</summary>
+              <p>Install JDK 17 and Maven first.</p>
+              <div class="example">
+                <div class="label">Bash</div>
+                <pre tabindex="0"><code>(
+set -e
+cd "$SW_ROOT"
+mkdir -p .build/tooling/scip-java
+curl --fail --location \
+  https://github.com/scip-code/scip-java/releases/download/v0.13.2/scip-java-v0.13.2 \
+  --output .build/tooling/scip-java/scip-java
+printf '%s  %s\n' \
+  5248136592d19ea2c468f64ebd18587d32de7c961536ff19346f8a025af1d13c \
+  .build/tooling/scip-java/scip-java | sha256sum --check -
+chmod +x .build/tooling/scip-java/scip-java
+)</code></pre>
+              </div>
+            </details>
+          </section>
+          <section id="index">
+            <h2>Index your project</h2>
+            <p>
+              Switch to your project root. To practice first, copy the audio
+              example to a new directory.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>project=$(mktemp -d)
+cp -R "$SW_ROOT/examples/audio-buffer/." "$project/"
+cd "$project"</code></pre>
+            </div>
+            <p>
+              Choose <strong>one</strong> plan below. Replace the example's
+              directory, package and version with yours. The
+              <code>--source</code> directory must be relative to the project
+              root. For a Maven project with a top-level <code>pom.xml</code>,
+              run from its parent and use the project directory as the source.
+            </p>
+            <h3>Python</h3>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>mkdir -p .build
+"$sw" plan python --tools "$SW_ROOT" --source audio \
+  --project-name audio --project-version 1.0.0 &gt; .build/plan.json</code></pre>
+            </div>
+            <p>
+              The package name and version become part of each symbol ID.
+              Include dependency files such as
+              <code>--config pyproject.toml</code> if present.
+            </p>
+            <h3>Java</h3>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>mkdir -p .build
+"$sw" plan java --tools "$SW_ROOT" --source audio-java &gt; .build/plan.json</code></pre>
+            </div>
+            <p>
+              The Maven plan includes the module's <code>pom.xml</code>. Both
+              plans accept repeated <code>--config</code> and
+              <code>--declaration</code> arguments for additional build inputs
+              and existing <code>.sem</code> files. You can start with plain
+              source.
+            </p>
+            <h3>Check inputs and create a snapshot</h3>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>cat .build/plan.json
+"$sw" doctor --plan .build/plan.json</code></pre>
+            </div>
+            <p>
+              Inspect the commands and paths. <code>doctor</code> checks the
+              declared inputs without running them. Look for
+              <code>"outcome": "pass"</code>. Only run trusted builds. Native
+              indexers can execute build plugins and fetch dependencies.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre
+                tabindex="0"
+              ><code>"$sw" index --plan .build/plan.json --database .build/project.db \
+  --workspace project --snapshot first &gt; .build/report.json
+jq '{symbols, relationships, diagnostics, artifacts}' .build/report.json
+"$sw" sidecar export --database .build/project.db --workspace project &gt; .build/archive.json
+jq '.snapshots[] | select(.id == "first") | .graph.coverage' .build/archive.json</code></pre>
+            </div>
+            <p>
+              Read the diagnostics and coverage for each document. A provisional
+              symbol lacks a confirmed binding. Unresolved calls can leave the
+              dependency graph incomplete. Keep <code>.build/</code> out of
+              version control. It contains machine-local paths and project
+              records.
+            </p>
+          </section>
+          <section id="review">
+            <h2>Inspect and review</h2>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre
+                tabindex="0"
+              ><code>"$sw" workbench --root "$PWD" --workspace project \
+  --database .build/project.db --plan .build/plan.json</code></pre>
+            </div>
+            <p>
+              Open <code>http://127.0.0.1:4637</code>. Select your workspace and
+              snapshot, then inspect a symbol's source, relationships and
+              impact.
+            </p>
+            <p>
+              In <strong>Review</strong>, save a draft and preview the source
+              patch. <strong>Accept and publish</strong> writes supported edits
+              to the working tree. Choose
+              <strong>Re-index published source</strong> to compare the result
+              with what you approved.
+            </p>
+            <p>
+              For ordinary edits, stop the workbench with Ctrl+C and index
+              again. If <code>first</code> is still the current snapshot, run
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre
+                tabindex="0"
+              ><code>"$sw" index --plan .build/plan.json --database .build/project.db \
+  --workspace project --snapshot second --expected-head first &gt; .build/report.json</code></pre>
+            </div>
+            <p>
+              If the head has advanced, inspect it and use its ID as
+              <code>--expected-head</code> with a fresh snapshot name.
+            </p>
+          </section>
+          <section id="extract">
+            <h2>Generate a Go package</h2>
+            <p>
+              Continue from the audio example in the same shell. List global
+              symbols from the current snapshot.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre
+                tabindex="0"
+              ><code>"$sw" sidecar export --database .build/project.db --workspace project &gt; .build/archive.json
+jq -r '.head as $head | .snapshots[] | select(.id == $head)
+  | .graph.symbols[].identity | select(.scip != null and .scip.document_scope == null)
+  | [.document, .qualified_name, .scip.symbol] | @tsv' .build/archive.json</code></pre>
+            </div>
+            <p>
+              For your own helper, set <code>language</code> to
+              <code>python</code> or <code>java</code> and copy the exact global
+              ID into <code>symbol</code> using single quotes. The audio example
+              selects its helper as follows.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre
+                tabindex="0"
+              ><code>language=$(jq -r '.jobs[0].language' .build/plan.json)
+symbol=$(jq -er '[.head as $head | .snapshots[] | select(.id == $head)
+  | .graph.symbols[].identity
+  | select(.qualified_name == "buffer_bytes" or .qualified_name == "Size.bufferBytes")
+  | .scip.symbol] | if length == 1 then .[0] else error("Check the symbol list") end' .build/archive.json)</code></pre>
+            </div>
+            <p>
+              Use the report from the same index run. This example has one job
+              and one artifact. Its arguments are bytes per frame and frame
+              count.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre
+                tabindex="0"
+              ><code>artifact=$(jq -er '.artifacts[0]' .build/report.json)
+"$sw" ir extract --symbol "$symbol" --artifact "$artifact" \
+  --manifest "${artifact%.scip}.manifest.json" &gt; .build/size.json
+jq '{parameters, guards, result, profiles}' .build/size.json
+"$sw" ir run .build/size.json --profile "$language" -- 4 48000
+"$sw" ir run .build/size.json --profile "$language" -- 4611686018427387904 2</code></pre>
+            </div>
+            <p>
+              The first result is 192,000 bytes. The second is
+              9,223,372,036,854,775,808 in Python and an overflow in Java.
+              Compile the selected profile.
+            </p>
+            <div class="example">
+              <div class="label">Bash</div>
+              <pre tabindex="0"><code>mkdir -p .build/size
+"$sw" ir emit .build/size.json --target go --profile "$language" &gt; .build/size/size.go
+(cd .build/size &amp;&amp; GO111MODULE=off go build .)</code></pre>
+            </div>
+            <p>
+              In a Go module, place the file in its own package directory.
+              Import the package as <code>generated</code> and call
+              <code>generated.Evaluate(big.NewInt(4), big.NewInt(48000))</code>
+              with <code>math/big</code>.
+            </p>
+            <p>
+              If extraction stops, check
+              <a href="how-it-works.html#scope">supported patterns</a> and
+              symbol coverage. After any source change, refresh the index and
+              select the matching artifact and manifest.
+            </p>
+          </section>
+        </article>
+      </div>
+    </main>
+    <footer>
+      <div class="wrap">
+        <span>SemWeave &middot; Developer preview</span>
+        <a href="https://github.com/ianp94/semweave-docs"
+          >Site source on GitHub</a
+        >
+      </div>
+    </footer>
+  </body>
+</html>
